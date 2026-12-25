@@ -92,6 +92,11 @@ input,button{padding:8px 14px;font-size:13px}
 #abaChat.novo::after{content:" •"}
 #onda{position:absolute;left:5%;bottom:64px;width:90%;height:80px;pointer-events:none}
 #lista{max-height:180px;overflow:auto}
+/* modo leve: ativo durante a transmissao */
+body.live #fundo{animation:none}
+body.live *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.live #palco{box-shadow:none}
+#palco:fullscreen{max-height:none}
 </style>
 </head>
 <body>
@@ -264,8 +269,9 @@ function enviar(conn, kind){
   const call = amigos.get(conn)[kind] = peer.call(conn.peer, streams[kind], {metadata:{kind}});
   if (!call) return;
   const pc = call.peerConnection;
+  const nota = c => /h264/i.test(c.mimeType) ? (/profile-level-id=42e0/i.test(c.sdpFmtpLine || '') ? 2 : 1) : 0;
   try { // H.264 costuma usar a placa de vídeo e travar menos
-    const codecs = [...RTCRtpSender.getCapabilities('video').codecs].sort((a, b) => /h264/i.test(b.mimeType) - /h264/i.test(a.mimeType));
+    const codecs = [...RTCRtpSender.getCapabilities('video').codecs].sort((a, b) => nota(b) - nota(a));
     pc.getTransceivers().filter(t => t.sender.track?.kind === 'video').forEach(t => t.setCodecPreferences(codecs));
   } catch {}
   pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') ajustar(call, kind); });
@@ -285,6 +291,8 @@ async function ajustar(call, kind){
     if (!par.encodings?.length) continue;
     par.degradationPreference = 'maintain-framerate';
     par.encodings[0].maxBitrate = mbps * 1e6;
+    const altura = sender.track.getSettings().height || 0;
+    par.encodings[0].scaleResolutionDownBy = Math.max(1, altura / Number($('qualidade').value));
     par.encodings[0].maxFramerate = Number($('fps').value);
     await sender.setParameters(par).catch(() => {});
   }
@@ -513,7 +521,11 @@ function onda(stream){
   an.fftSize = 256;
   const dados = new Uint8Array(an.frequencyBinCount);
   ondaCtx.createMediaStreamSource(new MediaStream([faixa])).connect(an);
-  (function pintar(){
+  let antes = 0;
+  (function pintar(t = 0){
+    quadro = requestAnimationFrame(pintar);
+    if (document.hidden || t - antes < 50) return;
+    antes = t;
     an.getByteFrequencyData(dados);
     g.clearRect(0, 0, c.width, c.height);
     for (let i = 0; i < 60; i++) {
@@ -521,11 +533,14 @@ function onda(stream){
       g.fillStyle = i % 8 === 0 ? '#ff2b3d' : '#fff';
       g.fillRect(i * 10 + 2, (c.height - h) / 2, 5, h);
     }
-    quadro = requestAnimationFrame(pintar);
   })();
 }
 document.addEventListener('pointerdown', () => ondaCtx?.resume());
 
+document.addEventListener('visibilitychange', () => {
+  if (!souAnfitriao) return;
+  for (const v of [$('tela'), $('cam')]) if (v.srcObject) document.hidden ? v.pause() : v.play().catch(() => {});
+});
 $('codigo').onclick = () => navigator.clipboard.writeText($('codigo').textContent).then(() => aviso('Code copied.'));
 function somDaTela(stream){
   const a = $('audio'), faixas = stream ? stream.getAudioTracks() : [];
@@ -643,7 +658,8 @@ $('ruido').onclick = () => {
 };
 
 
-$('cheia').onclick = () => $('palco').requestFullscreen?.();
+$('cheia').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('palco').requestFullscreen?.();
+document.addEventListener('fullscreenchange', () => $('cheia').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen');
 $('sair').onclick = () => location.reload();
 </script>
 </body>

@@ -156,7 +156,7 @@ input,button{padding:8px 14px;font-size:13px}
     </div>
   </div>
   <div id="chat">
-    <div id="voz"><button id="mic">Turn mic on</button><ul id="lista" hidden></ul></div>
+    <div id="voz"><div class="linha"><button id="mic">Turn mic on</button><button id="ruido" class="p" hidden>Noise removal: on</button></div><ul id="lista" hidden></ul></div>
     <ul id="msgs" aria-live="polite"></ul>
     <div class="linha">
       <input id="texto" maxlength="300" placeholder="Write a comment" aria-label="Comment">
@@ -378,6 +378,7 @@ $('entrar').onclick = () => {
   peer.on('call', call => {
     if (call.peer !== hostId || call.metadata?.kind === 'voz') {
       if (call.metadata?.kind === 'voz' && pares.includes(call.peer)) return receberVoz(call);
+      if (call.metadata?.kind === 'voz') return setTimeout(() => pares.includes(call.peer) ? receberVoz(call) : call.close(), 2000);
       return call.close();
     }
     call.answer();
@@ -464,8 +465,8 @@ function detectarFala(){
   medidor = setInterval(() => {
     an.getFloatTimeDomainData(dados);
     if (Math.hypot(...dados) / Math.sqrt(dados.length) > 0.008) ultima = Date.now();
-    const fala = Date.now() - ultima < 700; // segura o indicador nas pausas
-    if (fala !== eu.fala) informar(true, fala);
+    const fala = eu.on && Date.now() - ultima < 700; // segura o indicador nas pausas
+    if (fala !== eu.fala) informar(eu.on, fala);
   }, 100);
 }
 function lista(){
@@ -565,10 +566,23 @@ $('texto').onkeydown = e => { if (e.key === 'Enter') $('enviarMsg').click(); };
 /* ---------- voz entre espectadores ---------- */
 function ligarVozes(){
   vozes.forEach((c, id) => { if (!mic || !pares.includes(id)) { c.close(); vozes.delete(id); } });
-  if (mic) pares.forEach(id => { if (!vozes.has(id)) vozes.set(id, peer.call(id, mic, {metadata:{kind:'voz'}})); });
+  if (mic) pares.forEach(id => {
+    if (vozes.has(id)) return;
+    const call = peer.call(id, mic, {metadata:{kind:'voz'}, sdpTransform: melhorarVoz});
+    if (!call) return;
+    vozes.set(id, call);
+    const pc = call.peerConnection;
+    pc.addEventListener('connectionstatechange', () => {
+      if (pc.connectionState === 'failed' && vozes.get(id) === call) { call.close(); vozes.delete(id); setTimeout(ligarVozes, 1000); }
+    });
+  });
+}
+// Opus sem pausas automaticas (DTX), com correcao de perdas e bitrate alto
+function melhorarVoz(sdp){
+  return sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;usedtx=0;maxaveragebitrate=64000');
 }
 function receberVoz(call){
-  call.answer();
+  call.answer(undefined, {sdpTransform: melhorarVoz});
   call.on('stream', s => {
     const a = ouvindo.get(call.peer) || new Audio();
     ouvindo.set(call.peer, a);
@@ -576,16 +590,58 @@ function receberVoz(call){
     a.play().catch(e => { if (e.name === 'NotAllowedError') $('som').hidden = false; });
   });
 }
-$('mic').onclick = async () => {
-  if (mic) { mic.getTracks().forEach(t => t.stop()); mic = null; }
-  else {
-    try { mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:false, autoGainControl:true}}); }
-    catch { return aviso('Could not open the microphone. Check the permission.'); }
+let bruto, filtroCtx, fonteMic, filtro, saida, micLigado = false, limpar = true, abrindo = false;
+
+async function criarMic(){
+  bruto = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:false, autoGainControl:true, channelCount:1}});
+  try { // RNNoise: remocao de ruido por IA, rodando no proprio navegador
+    const base = 'https://cdn.jsdelivr.net/npm/@sapphi-red/web-noise-suppressor@0.3.5/dist/';
+    const lib = await import(base + 'index.js');
+    filtroCtx = new AudioContext({sampleRate:48000});
+    const wasmBinary = await lib.loadRnnoise({url: base + 'rnnoise.wasm', simdUrl: base + 'rnnoise_simd.wasm'});
+    await filtroCtx.audioWorklet.addModule(base + 'rnnoise/workletProcessor.js');
+    filtro = new lib.RnnoiseWorkletNode(filtroCtx, {wasmBinary, maxChannels:1});
+    fonteMic = filtroCtx.createMediaStreamSource(bruto);
+    saida = filtroCtx.createMediaStreamDestination();
+    fonteMic.connect(filtro).connect(saida);
+    await filtroCtx.resume();
+    $('ruido').hidden = false;
+    return saida.stream;
+  } catch (e) { // reserva: filtro do proprio navegador
+    console.warn(e);
+    await bruto.getAudioTracks()[0].applyConstraints({noiseSuppression:true}).catch(() => {});
+    aviso('AI noise removal did not load. Using the browser filter.');
+    return bruto;
   }
-  $('mic').textContent = mic ? 'Turn mic off' : 'Turn mic on';
-  ligarVozes();
-  detectarFala();
+}
+
+$('mic').onclick = async () => {
+  if (abrindo) return;
+  if (!mic) {
+    abrindo = true;
+    $('mic').textContent = 'Starting mic…';
+    try { mic = await criarMic(); }
+    catch { $('mic').textContent = 'Turn mic on'; return aviso('Could not open the microphone. Check the permission.'); }
+    finally { abrindo = false; }
+    micLigado = true;
+    ligarVozes();
+    detectarFala();
+  } else { // silenciar sem derrubar a chamada: volta na hora, sem cortar o comeco
+    micLigado = !micLigado;
+    [...bruto.getTracks(), ...mic.getTracks()].forEach(t => t.enabled = micLigado);
+    filtroCtx?.resume();
+    informar(micLigado, false);
+  }
+  $('mic').textContent = micLigado ? 'Turn mic off' : 'Turn mic on';
 };
+$('ruido').onclick = () => {
+  limpar = !limpar;
+  fonteMic.disconnect(); filtro.disconnect();
+  if (limpar) fonteMic.connect(filtro).connect(saida); else fonteMic.connect(saida);
+  $('ruido').textContent = 'Noise removal: ' + (limpar ? 'on' : 'off');
+  $('ruido').classList.toggle('p', limpar);
+};
+
 
 $('cheia').onclick = () => $('palco').requestFullscreen?.();
 $('sair').onclick = () => location.reload();

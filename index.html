@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SharePX (pxrst project)</title>
+<title>SharePX</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--r:#ff2b3d;--l:#262626}
@@ -66,6 +66,30 @@ body.live #ponto{animation:pisca 1.2s infinite}
 .seg{flex:1 1 100%;flex-wrap:wrap;border-radius:22px;min-width:0}
 .seg button{flex:1 1 auto;min-width:0}
 #palco:fullscreen{aspect-ratio:auto;width:100%;height:100%;border:0;border-radius:0}
+body{padding:12px}
+body.sala main{width:min(100%,760px)}
+h1{margin-bottom:12px;font-size:30px}
+section,#painel,#chat{display:grid;gap:8px}
+input,button{padding:8px 14px;font-size:13px}
+.linha{gap:6px}
+.seg{flex:0 1 auto;padding:3px}
+.seg button{padding:5px 10px;font-size:12px}
+#palco{max-height:62vh;width:100%}
+#info{position:absolute;top:10px;left:10px;background:#000b;border-radius:99px;padding:3px 10px;z-index:2}
+#barra{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:8px;justify-content:flex-end;align-items:center;background:#000a;border-radius:99px;padding:6px;opacity:0;transform:translateY(8px);transition:.25s;z-index:3}
+#palco:hover #barra,#palco:focus-within #barra{opacity:1;transform:none}
+@media(hover:none){#barra{opacity:1;transform:none}}
+#espec{flex:1;flex-wrap:nowrap}
+#cam{bottom:64px}
+#fecharCam{bottom:70px}
+#msgs{height:120px}
+#lista{list-style:none;padding:0;display:grid;gap:6px;margin-top:8px}
+#lista li{display:flex;align-items:center;gap:10px;border:1px solid #ffffff1f;background:#ffffff0d;border-radius:14px;padding:8px 12px}
+#lista span{flex:1}
+#lista svg{width:20px;height:20px;fill:none;stroke:#888;stroke-width:2;border-radius:50%}
+#lista .on svg{stroke:#fff}
+#lista .fala svg{stroke:var(--r);animation:pulso 1s infinite}
+#abaChat.novo::after{content:" •"}
 </style>
 </head>
 <body>
@@ -99,60 +123,44 @@ body.live #ponto{animation:pisca 1.2s infinite}
 </section>
 
 <section id="sala" hidden>
-  <div id="host" class="linha" hidden>
-    Code <button id="codigo" title="Copy"></button>
-  </div>
+  <div id="abas" class="linha" hidden><button id="abaStream" class="p">Stream</button><button id="abaChat">Chat</button></div>
   <div id="pedidos" style="display:grid;gap:8px"></div>
-  <div id="palco">
-    <span id="vazio">Nothing is being shared</span>
-    <video id="tela" autoplay playsinline muted hidden></video>
-    <audio id="audio" autoplay></audio>
-    <video id="cam" autoplay playsinline muted hidden></video>
-    <button id="fecharCam" hidden>✕ Close webcam</button>
-  </div>
-  <div id="espec" class="linha" hidden>
-    <button id="ouvir">Mute</button>
-    <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
-    <button id="mic">Turn mic on</button>
-    <small id="estado">No presentation audio</small>
+  <div id="painel">
+    <div id="host" class="linha" hidden>Code <button id="codigo" title="Copy"></button></div>
+    <div id="palco">
+      <span id="vazio">Nothing is being shared</span>
+      <video id="tela" autoplay playsinline muted hidden></video>
+      <audio id="audio" autoplay></audio>
+      <video id="cam" autoplay playsinline muted hidden></video>
+      <button id="fecharCam" hidden>✕ Close webcam</button>
+      <small id="info" hidden></small>
+      <div id="barra">
+        <div id="espec" class="linha" hidden>
+          <button id="ouvir">Mute</button>
+          <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+          <small id="estado">No presentation audio</small>
+        </div>
+        <button id="cheia">Fullscreen</button>
+      </div>
+    </div>
+    <div id="controles" class="linha" hidden>
+      <select id="fonte" aria-label="What to share"><option value="browser">Tab</option><option value="window">Window</option><option value="monitor">Screen</option></select>
+      <select id="modo" aria-label="Audio"><option value="av">With audio</option><option value="v">No audio</option><option value="a">Audio only</option></select>
+      <select id="qualidade" aria-label="Quality"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option><option value="1440">1440p</option></select>
+      <select id="fps" aria-label="Frames per second"><option value="15">15 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select>
+      <button class="p" id="transmitir">Share</button>
+      <button id="webcam">Turn webcam on</button>
+    </div>
   </div>
   <div id="chat">
+    <div id="voz"><button id="mic">Turn mic on</button><ul id="lista" hidden></ul></div>
     <ul id="msgs" aria-live="polite"></ul>
     <div class="linha">
       <input id="texto" maxlength="300" placeholder="Write a comment" aria-label="Comment">
       <button id="enviarMsg">Send</button>
     </div>
   </div>
-  <div id="controles" class="linha" hidden>
-    <select id="fonte" aria-label="What to share">
-      <option value="browser">Browser tab</option>
-      <option value="window">Window</option>
-      <option value="monitor">Entire screen</option>
-    </select>
-    <select id="modo" aria-label="Audio">
-      <option value="av">With audio</option>
-      <option value="v">No audio</option>
-      <option value="a">Audio only</option>
-    </select>
-    <select id="qualidade" aria-label="Quality">
-      <option value="480">480p</option>
-      <option value="720" selected>720p</option>
-      <option value="1080">1080p</option>
-      <option value="1440">1440p</option>
-    </select>
-    <select id="fps" aria-label="Frames per second">
-      <option value="15">15 FPS</option>
-      <option value="30" selected>30 FPS</option>
-      <option value="60">60 FPS</option>
-    </select>
-    <button class="p" id="transmitir">Share</button>
-    <button id="webcam">Turn webcam on</button>
-  </div>
-  <div class="linha">
-    <button id="som" hidden>Enable sound</button>
-    <button id="cheia">Fullscreen</button>
-    <button id="sair">Leave</button>
-  </div>
+  <div class="linha"><button id="som" hidden>Enable sound</button><button id="sair">Leave</button></div>
 </section>
 <p id="aviso" role="status"></p>
 </main>
@@ -174,6 +182,9 @@ function abrirSala(souHost){
   $('sala').hidden = false;
   $('host').hidden = $('controles').hidden = !souHost;
   document.body.classList.add('sala');
+  $('abas').hidden = $('lista').hidden = !souHost;
+  $('espec').hidden = souHost;
+  aba('stream');
 }
 
 function mostrar(kind, stream){
@@ -212,7 +223,8 @@ $('criar').onclick = () => {
   aviso('Creating room…');
   peer.on('error', erroDeRede);
   peer.on('open', () => { abrirSala(true); $('codigo').textContent = cod; $('tela').muted = true; aviso('Send the code to your friend.'); });
-  peer.on('call', c => c.close());
+  peer.on('call', c => c.metadata?.kind === 'voz' && [...amigos.keys()].some(a => a.peer === c.peer) ? receberVoz(c) : c.close());
+  peer.on('disconnected', () => peer.reconnect());
   peer.on('connection', conn => conn.on('open', () => pedir(conn)));
 };
 
@@ -235,6 +247,7 @@ function pedir(conn){
   };
   nao.onclick = () => { box.remove(); conn.send({t:'nao'}); setTimeout(() => conn.close(), 500); };
   conn.on('data', m => {
+    if (m?.t === 'voz' && amigos.has(conn)) { estados.set(conn, m); lista(); }
     if (m?.t === 'chat' && amigos.has(conn)) difundir(nome, String(m.texto).slice(0, 300));
   });
   box.append(texto, sim, nao);
@@ -244,6 +257,7 @@ function pedir(conn){
 
 function enviar(conn, kind){
   const call = amigos.get(conn)[kind] = peer.call(conn.peer, streams[kind], {metadata:{kind}});
+  if (!call) return;
   const pc = call.peerConnection;
   try { // H.264 costuma usar a placa de vídeo e travar menos
     const codecs = [...RTCRtpSender.getCapabilities('video').codecs].sort((a, b) => /h264/i.test(b.mimeType) - /h264/i.test(a.mimeType));
@@ -284,9 +298,9 @@ function publicar(kind, stream){
   streams[kind] = stream;
   stream.getVideoTracks().forEach(t => t.contentHint = 'motion');
   mostrar(kind, stream);
-  amigos.forEach((_, conn) => enviar(conn, kind));
   stream.getTracks().forEach(t => t.onended = () => parar(kind));
   atualizar();
+  amigos.forEach((_, conn) => enviar(conn, kind));
 }
 
 function parar(kind){
@@ -299,7 +313,10 @@ function parar(kind){
 }
 
 function plateia(){
-  amigos.forEach((_, c) => c.send({t:'pares', ids:[...amigos.keys()].filter(o => o !== c).map(o => o.peer)}));
+  amigos.forEach((_, c) => c.send({t:'pares', ids:[...amigos.keys()].filter(o => o !== c).map(o => o.peer).concat(peer.id)}));
+  pares = [...amigos.keys()].map(c => c.peer);
+  ligarVozes();
+  lista();
   $('plateia').hidden = !(streams.screen || streams.cam);
   $('total').textContent = amigos.size + ' watching';
   $('nomes').replaceChildren(...[...amigos.keys()].map(c => {
@@ -310,6 +327,7 @@ function plateia(){
 }
 
 function atualizar(){
+  $('webcam').classList.toggle('p', !!streams.cam);
   plateia();
   $('transmitir').textContent = streams.screen ? 'Stop sharing' : 'Share';
   $('webcam').textContent = streams.cam ? 'Turn webcam off' : 'Turn webcam on';
@@ -353,7 +371,7 @@ $('entrar').onclick = () => {
   aviso('Connecting…');
   peer.on('error', erroDeRede);
   peer.on('call', call => {
-    if (call.peer !== hostId) {
+    if (call.peer !== hostId || call.metadata?.kind === 'voz') {
       if (call.metadata?.kind === 'voz' && pares.includes(call.peer)) return receberVoz(call);
       return call.close();
     }
@@ -409,6 +427,62 @@ document.querySelectorAll('select').forEach(sel => {
   marcar();
 });
 
+function aba(qual){
+  $('painel').hidden = souAnfitriao && qual !== 'stream';
+  $('chat').hidden = souAnfitriao && qual !== 'chat';
+  $('abaStream').classList.toggle('p', qual === 'stream');
+  $('abaChat').classList.toggle('p', qual === 'chat');
+  if (qual === 'chat') $('abaChat').classList.remove('novo');
+}
+$('abaStream').onclick = () => aba('stream');
+$('abaChat').onclick = () => aba('chat');
+
+/* ---------- quem esta falando ---------- */
+const estados = new Map();
+let eu = {on:false, fala:false}, medidor, audioCtx;
+function informar(on, fala){
+  eu = {t:'voz', on, fala};
+  if (souAnfitriao) lista(); else conexao?.send(eu);
+}
+function detectarFala(){
+  clearInterval(medidor);
+  audioCtx?.close();
+  audioCtx = null;
+  informar(!!mic, false);
+  if (!mic) return;
+  audioCtx = new AudioContext();
+  const an = audioCtx.createAnalyser(), dados = new Float32Array(an.fftSize);
+  audioCtx.createMediaStreamSource(mic).connect(an);
+  medidor = setInterval(() => {
+    an.getFloatTimeDomainData(dados);
+    const fala = Math.hypot(...dados) / Math.sqrt(dados.length) > 0.03;
+    if (fala !== eu.fala) informar(true, fala);
+  }, 200);
+}
+function lista(){
+  if (!souAnfitriao) return;
+  const pessoas = [['You (host)', eu], ...[...amigos.keys()].map(c => [String(c.metadata?.nome || 'Someone').slice(0, 24), estados.get(c) || {}])];
+  $('lista').replaceChildren(...pessoas.map(([nome, e]) => {
+    const li = document.createElement('li'), n = document.createElement('span'), t = document.createElement('small');
+    li.className = e.fala ? 'on fala' : e.on ? 'on' : '';
+    li.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3' + (e.on ? '' : 'M4 4l16 16') + '"/></svg>';
+    n.textContent = nome;
+    t.textContent = e.fala ? 'Talking' : e.on ? 'Silent' : 'Mic off';
+    li.append(n, t);
+    return li;
+  }));
+}
+
+/* ---------- resolucao e FPS para quem assiste ---------- */
+let quadros = 0;
+setInterval(() => {
+  const v = $('tela'), total = v.getVideoPlaybackQuality().totalVideoFrames;
+  const fps = Math.max(0, total - quadros);
+  quadros = total;
+  $('info').hidden = souAnfitriao || v.hidden || !v.videoWidth;
+  $('info').textContent = v.videoWidth + '×' + v.videoHeight + ', ' + fps + ' FPS';
+}, 1000);
+
 $('codigo').onclick = () => navigator.clipboard.writeText($('codigo').textContent).then(() => aviso('Code copied.'));
 function somDaTela(stream){
   const a = $('audio'), faixas = stream ? stream.getAudioTracks() : [];
@@ -429,6 +503,7 @@ function comentario(nome, texto){
   const li = document.createElement('li'), b = document.createElement('b');
   b.textContent = nome;
   li.append(b, texto);
+  if (souAnfitriao && $('chat').hidden) $('abaChat').classList.add('novo');
   $('msgs').append(li);
   $('msgs').scrollTop = $('msgs').scrollHeight;
 }
@@ -467,6 +542,7 @@ $('mic').onclick = async () => {
   }
   $('mic').textContent = mic ? 'Turn mic off' : 'Turn mic on';
   ligarVozes();
+  detectarFala();
 };
 
 $('cheia').onclick = () => $('palco').requestFullscreen?.();

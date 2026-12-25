@@ -1,3 +1,1 @@
-SharePX is a free straming for WEB
-All Distribution is free
-Enjoy
+SharePX is a free "sharescreen" for your web with no downloads or extensions needed.

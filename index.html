@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SharePX</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--r:#ff2b3d;--l:#262626}
+*{box-sizing:border-box;margin:0}
+body{background:#000;color:#fff;font:300 16px Outfit,system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+main{width:min(100%,420px);transition:width .5s cubic-bezier(.2,.9,.2,1)}
+body.sala main{width:min(100%,920px)}
+h1{font-size:44px;font-weight:700;margin-bottom:24px}
+h1::after{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--r);margin-left:6px}
+body.live h1::after{animation:pulso 1.4s infinite}
+section{display:grid;gap:14px;animation:entra .45s cubic-bezier(.2,.9,.2,1)}
+[hidden]{display:none!important}
+input,select,button{font:inherit;color:#fff;background:#000;border:1px solid var(--l);border-radius:14px;padding:12px 16px;min-width:0}
+button{cursor:pointer;font-weight:500;transition:transform .2s cubic-bezier(.3,1.8,.5,1),border-color .2s,background .2s}
+button:hover{border-color:var(--r);transform:translateY(-2px)}
+button:active{transform:scale(.95)}
+:focus-visible{outline:2px solid var(--r);outline-offset:2px}
+.p{background:var(--r);border-color:var(--r)}
+.linha{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.linha>input,.linha>select{flex:1}
+#codigo{font-weight:700;letter-spacing:4px;cursor:copy;color:var(--r)}
+#palco{position:relative;aspect-ratio:16/9;border:1px solid var(--l);border-radius:20px;overflow:hidden;display:grid;place-items:center}
+video{width:100%;height:100%;object-fit:contain}
+#tela{position:absolute;inset:0}
+#cam{position:absolute;right:12px;bottom:12px;width:24%;height:auto;aspect-ratio:4/3;object-fit:cover;border:2px solid var(--r);border-radius:14px;animation:entra .4s}
+#pedidos>div{border:1px solid var(--r);border-radius:14px;padding:10px 14px;animation:entra .4s}
+#pedidos span{flex:1}
+#aviso{margin-top:14px;min-height:22px;color:#bbb}
+@keyframes entra{from{opacity:0;transform:translateY(14px) scale(.96)}}
+@keyframes pulso{50%{box-shadow:0 0 0 8px #ff2b3d00}0%{box-shadow:0 0 0 0 #ff2b3d99}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>SharePX</h1>
+
+<section id="inicio">
+  <button class="p" id="irCriar">Criar apresentação</button>
+  <button id="irEntrar">Entrar em uma apresentação</button>
+</section>
+
+<section id="form" hidden>
+  <input id="nome" placeholder="Seu nome" maxlength="24" aria-label="Seu nome">
+  <input id="entrada" placeholder="Código da sala" maxlength="6" aria-label="Código da sala">
+  <button class="p" id="criar">Criar sala</button>
+  <button class="p" id="entrar">Entrar</button>
+  <button id="voltar">Voltar</button>
+</section>
+
+<section id="sala" hidden>
+  <div id="host" class="linha" hidden>
+    Código <button id="codigo" title="Copiar"></button>
+  </div>
+  <div id="pedidos" style="display:grid;gap:8px"></div>
+  <div id="palco">
+    <span id="vazio">Nada sendo transmitido</span>
+    <video id="tela" autoplay playsinline hidden></video>
+    <video id="cam" autoplay playsinline muted hidden></video>
+  </div>
+  <div id="controles" class="linha" hidden>
+    <select id="fonte" aria-label="O que mostrar">
+      <option value="browser">Aba do navegador</option>
+      <option value="window">Janela</option>
+      <option value="monitor">Tela inteira</option>
+    </select>
+    <select id="modo" aria-label="Áudio">
+      <option value="av">Com áudio</option>
+      <option value="v">Sem áudio</option>
+      <option value="a">Só o áudio</option>
+    </select>
+    <select id="qualidade" aria-label="Qualidade">
+      <option value="480">480p</option>
+      <option value="720">720p</option>
+      <option value="1080" selected>1080p</option>
+      <option value="1440">1440p</option>
+    </select>
+    <select id="fps" aria-label="Quadros por segundo">
+      <option value="15">15 FPS</option>
+      <option value="30" selected>30 FPS</option>
+      <option value="60">60 FPS</option>
+    </select>
+    <button class="p" id="transmitir">Transmitir</button>
+    <button id="webcam">Ligar webcam</button>
+  </div>
+  <div class="linha">
+    <button id="som" hidden>Ativar som</button>
+    <button id="cheia">Ampliar</button>
+    <button id="sair">Sair</button>
+  </div>
+</section>
+<p id="aviso" role="status"></p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const aviso = t => $('aviso').textContent = t;
+const streams = {};            // host: {screen, cam}
+const amigos = new Map();      // host: conexão -> chamadas
+let peer;
+
+function abrirSala(souHost){
+  $('inicio').hidden = $('form').hidden = true;
+  $('sala').hidden = false;
+  $('host').hidden = $('controles').hidden = !souHost;
+  document.body.classList.add('sala');
+}
+
+function mostrar(kind, stream){
+  const v = $(kind === 'cam' ? 'cam' : 'tela');
+  v.srcObject = stream;
+  v.hidden = !stream;
+  if (kind === 'screen') {
+    const temVideo = stream && stream.getVideoTracks().length;
+    $('vazio').hidden = !!temVideo;
+    $('vazio').textContent = stream ? 'Transmitindo só o áudio' : 'Nada sendo transmitido';
+  }
+  if (stream) v.play().catch(() => { v.muted = true; v.play(); $('som').hidden = false; });
+}
+
+function nomeValido(){
+  const n = $('nome').value.trim();
+  if (!n) { aviso('Digite seu nome primeiro.'); $('nome').focus(); }
+  return n;
+}
+
+function erroDeRede(e){
+  aviso(e.type === 'peer-unavailable' ? 'Sala não encontrada. Confira o código e recarregue.' : 'Erro de conexão (' + e.type + '). Recarregue a página.');
+}
+
+/* ---------- anfitrião ---------- */
+$('criar').onclick = () => {
+  if (!nomeValido()) return;
+  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const cod = [...crypto.getRandomValues(new Uint8Array(6))].map(n => letras[n % 32]).join('');
+  peer = new Peer('tela-' + cod);
+  aviso('Criando sala…');
+  peer.on('error', erroDeRede);
+  peer.on('open', () => { abrirSala(true); $('codigo').textContent = cod; $('tela').muted = true; aviso('Mande o código para seu amigo.'); });
+  peer.on('call', c => c.close());
+  peer.on('connection', conn => conn.on('open', () => pedir(conn)));
+};
+
+function pedir(conn){
+  const nome = String(conn.metadata?.nome || 'Alguém').slice(0, 24);
+  const box = document.createElement('div');
+  box.className = 'linha';
+  const texto = document.createElement('span');
+  texto.textContent = nome + ' quer entrar';
+  const sim = document.createElement('button'), nao = document.createElement('button');
+  sim.textContent = 'Permitir'; sim.className = 'p';
+  nao.textContent = 'Recusar';
+  sim.onclick = () => {
+    box.remove();
+    amigos.set(conn, {});
+    conn.send({t:'ok'});
+    Object.keys(streams).forEach(k => enviar(conn, k));
+    aviso(nome + ' entrou.');
+  };
+  nao.onclick = () => { box.remove(); conn.send({t:'nao'}); setTimeout(() => conn.close(), 500); };
+  box.append(texto, sim, nao);
+  $('pedidos').append(box);
+  conn.on('close', () => { box.remove(); amigos.delete(conn); });
+}
+
+function enviar(conn, kind){
+  const call = amigos.get(conn)[kind] = peer.call(conn.peer, streams[kind], {metadata:{kind}});
+  const pc = call.peerConnection;
+  pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') ajustar(call, kind); });
+}
+
+function limites(){
+  const h = Number($('qualidade').value), f = Number($('fps').value);
+  return {width:{max:Math.round(h * 16 / 9)}, height:{max:h}, frameRate:{ideal:f, max:f}};
+}
+
+async function ajustar(call, kind){
+  if (kind !== 'screen') return;
+  const mbps = {480:1.5, 720:3, 1080:6, 1440:10}[$('qualidade').value] * ($('fps').value === '60' ? 1.5 : 1);
+  for (const sender of call.peerConnection?.getSenders() || []) {
+    if (sender.track?.kind !== 'video') continue;
+    const par = sender.getParameters();
+    if (!par.encodings?.length) continue;
+    par.encodings[0].maxBitrate = mbps * 1e6;
+    par.encodings[0].maxFramerate = Number($('fps').value);
+    await sender.setParameters(par).catch(() => {});
+  }
+}
+
+$('qualidade').onchange = $('fps').onchange = async () => {
+  const track = streams.screen?.getVideoTracks()[0];
+  if (!track) return;
+  try {
+    await track.applyConstraints(limites());
+    amigos.forEach(calls => calls.screen && ajustar(calls.screen, 'screen'));
+  } catch { aviso('Pare e transmita de novo para aplicar a mudança.'); }
+};
+
+function publicar(kind, stream){
+  streams[kind] = stream;
+  mostrar(kind, stream);
+  amigos.forEach((_, conn) => enviar(conn, kind));
+  stream.getTracks().forEach(t => t.onended = () => parar(kind));
+  atualizar();
+}
+
+function parar(kind){
+  if (!streams[kind]) return;
+  streams[kind].getTracks().forEach(t => t.stop());
+  delete streams[kind];
+  mostrar(kind, null);
+  amigos.forEach((calls, conn) => { calls[kind]?.close(); conn.send({t:'parou', kind}); });
+  atualizar();
+}
+
+function atualizar(){
+  $('transmitir').textContent = streams.screen ? 'Parar' : 'Transmitir';
+  $('webcam').textContent = streams.cam ? 'Desligar webcam' : 'Ligar webcam';
+  document.body.classList.toggle('live', !!(streams.screen || streams.cam));
+}
+
+$('transmitir').onclick = async () => {
+  if (streams.screen) return parar('screen');
+  const modo = $('modo').value;
+  try {
+    let s = await navigator.mediaDevices.getDisplayMedia({
+      video: {displaySurface: $('fonte').value, ...limites()},
+      audio: modo !== 'v',
+      systemAudio: 'include'
+    });
+    if (modo !== 'v' && !s.getAudioTracks().length) {
+      aviso('Sem áudio: marque "compartilhar áudio" na janela do navegador (aba funciona melhor).');
+      if (modo === 'a') return s.getTracks().forEach(t => t.stop());
+    } else aviso('');
+    if (modo === 'a') {
+      s.getVideoTracks().forEach(t => t.stop());
+      s = new MediaStream(s.getAudioTracks());
+    }
+    publicar('screen', s);
+  } catch { aviso('Compartilhamento cancelado ou não suportado neste navegador.'); }
+};
+
+$('webcam').onclick = async () => {
+  if (streams.cam) return parar('cam');
+  try { publicar('cam', await navigator.mediaDevices.getUserMedia({video:true, audio:false})); }
+  catch { aviso('Não consegui abrir a webcam. Verifique a permissão.'); }
+};
+
+/* ---------- convidado ---------- */
+$('entrar').onclick = () => {
+  const nome = nomeValido(), cod = $('entrada').value.trim().toUpperCase();
+  if (!nome) return;
+  if (cod.length !== 6) return aviso('O código tem 6 caracteres.');
+  const hostId = 'tela-' + cod;
+  peer = new Peer();
+  aviso('Conectando…');
+  peer.on('error', erroDeRede);
+  peer.on('call', call => {
+    if (call.peer !== hostId) return call.close();
+    call.answer();
+    call.on('stream', s => mostrar(call.metadata.kind, s));
+  });
+  peer.on('open', () => {
+    const conn = peer.connect(hostId, {metadata:{nome}});
+    conn.on('open', () => aviso('Esperando o anfitrião permitir…'));
+    conn.on('data', m => {
+      if (m.t === 'ok') { abrirSala(false); aviso('Você entrou.'); }
+      if (m.t === 'nao') aviso('O anfitrião recusou. Recarregue para tentar de novo.');
+      if (m.t === 'parou') mostrar(m.kind, null);
+    });
+    conn.on('close', () => { mostrar('screen', null); mostrar('cam', null); aviso('Conexão encerrada.'); });
+  });
+};
+
+function abrirForm(host){
+  $('inicio').hidden = true;
+  $('form').hidden = false;
+  $('criar').hidden = !host;
+  $('entrada').hidden = $('entrar').hidden = host;
+  aviso('');
+  $('nome').focus();
+}
+$('irCriar').onclick = () => abrirForm(true);
+$('irEntrar').onclick = () => abrirForm(false);
+$('voltar').onclick = () => location.reload();
+
+$('codigo').onclick = () => navigator.clipboard.writeText($('codigo').textContent).then(() => aviso('Código copiado.'));
+$('som').onclick = () => { $('tela').muted = false; $('tela').play(); $('som').hidden = true; };
+$('cheia').onclick = () => $('palco').requestFullscreen?.();
+$('sair').onclick = () => location.reload();
+</script>
+</body>
+</html>

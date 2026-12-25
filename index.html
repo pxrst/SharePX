@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SharePX</title>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--r:#ff2b3d;--l:#262626}
 *{box-sizing:border-box;margin:0}
-body{background:#000;color:#fff;font:300 16px Outfit,system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+body{background:#000;color:#fff;font:400 15px Manrope,system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
 main{width:min(100%,420px);transition:width .5s cubic-bezier(.2,.9,.2,1)}
 body.sala main{width:min(100%,920px)}
 h1{font-size:44px;font-weight:700;margin-bottom:24px}
@@ -35,9 +35,23 @@ video{width:100%;height:100%;object-fit:contain}
 @keyframes entra{from{opacity:0;transform:translateY(14px) scale(.96)}}
 @keyframes pulso{50%{box-shadow:0 0 0 8px #ff2b3d00}0%{box-shadow:0 0 0 0 #ff2b3d99}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(500px at 15% 0,#ff2b3d30,transparent),radial-gradient(600px at 100% 100%,#ff2b3d1c,transparent)}
+h1{font-weight:800;letter-spacing:-1.5px;font-size:38px}
+input,select,button,#palco,#pedidos>div,#plateia{background:linear-gradient(145deg,#ffffff17,#ffffff08);border:1px solid #ffffff1f;backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px #ffffff1a}
+button{border-radius:99px;font-weight:600;padding:12px 22px}
+button:hover{background:#ffffff1f;border-color:#ffffff55;transform:translateY(-1px)}
+.p,.p:hover{background:linear-gradient(180deg,#ff4454e6,#d80f22cc);border-color:#ff8a93aa;box-shadow:inset 0 1px #ffffff55,0 6px 24px #ff2b3d40}
+option{background:#111}
+#palco{background:#000}
+#plateia{position:fixed;top:16px;right:16px;border-radius:18px;padding:10px 16px;max-width:200px;max-height:50vh;overflow:auto;z-index:5;animation:entra .4s}
+#plateia b{display:flex;align-items:center;gap:8px}
+#plateia b::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--r)}
+#nomes{list-style:none;padding:0;font-size:13px;color:#ccc;overflow-wrap:anywhere}
+@media(max-width:700px){body{padding-top:110px}}
 </style>
 </head>
 <body>
+<aside id="plateia" hidden><b id="total"></b><ul id="nomes"></ul></aside>
 <main>
 <h1>SharePX</h1>
 
@@ -77,8 +91,8 @@ video{width:100%;height:100%;object-fit:contain}
     </select>
     <select id="qualidade" aria-label="Qualidade">
       <option value="480">480p</option>
-      <option value="720">720p</option>
-      <option value="1080" selected>1080p</option>
+      <option value="720" selected>720p</option>
+      <option value="1080">1080p</option>
       <option value="1440">1440p</option>
     </select>
     <select id="fps" aria-label="Quadros por segundo">
@@ -115,14 +129,17 @@ function abrirSala(souHost){
 
 function mostrar(kind, stream){
   const v = $(kind === 'cam' ? 'cam' : 'tela');
-  v.srcObject = stream;
+  if (v.srcObject !== stream) v.srcObject = stream;
   v.hidden = !stream;
   if (kind === 'screen') {
     const temVideo = stream && stream.getVideoTracks().length;
     $('vazio').hidden = !!temVideo;
     $('vazio').textContent = stream ? 'Transmitindo só o áudio' : 'Nada sendo transmitido';
   }
-  if (stream) v.play().catch(() => { v.muted = true; v.play(); $('som').hidden = false; });
+  if (stream) v.play().catch(e => {
+    if (e.name !== 'NotAllowedError') return;
+    v.muted = true; v.play(); $('som').hidden = false;
+  });
 }
 
 function nomeValido(){
@@ -161,18 +178,23 @@ function pedir(conn){
     box.remove();
     amigos.set(conn, {});
     conn.send({t:'ok'});
+    plateia();
     Object.keys(streams).forEach(k => enviar(conn, k));
     aviso(nome + ' entrou.');
   };
   nao.onclick = () => { box.remove(); conn.send({t:'nao'}); setTimeout(() => conn.close(), 500); };
   box.append(texto, sim, nao);
   $('pedidos').append(box);
-  conn.on('close', () => { box.remove(); amigos.delete(conn); });
+  conn.on('close', () => { box.remove(); Object.values(amigos.get(conn) || {}).forEach(c => c.close()); amigos.delete(conn); plateia(); });
 }
 
 function enviar(conn, kind){
   const call = amigos.get(conn)[kind] = peer.call(conn.peer, streams[kind], {metadata:{kind}});
   const pc = call.peerConnection;
+  try { // H.264 costuma usar a placa de vídeo e travar menos
+    const codecs = [...RTCRtpSender.getCapabilities('video').codecs].sort((a, b) => /h264/i.test(b.mimeType) - /h264/i.test(a.mimeType));
+    pc.getTransceivers().filter(t => t.sender.track?.kind === 'video').forEach(t => t.setCodecPreferences(codecs));
+  } catch {}
   pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') ajustar(call, kind); });
 }
 
@@ -183,11 +205,12 @@ function limites(){
 
 async function ajustar(call, kind){
   if (kind !== 'screen') return;
-  const mbps = {480:1.5, 720:3, 1080:6, 1440:10}[$('qualidade').value] * ($('fps').value === '60' ? 1.5 : 1);
+  const mbps = {480:1, 720:2.5, 1080:4, 1440:7}[$('qualidade').value] * ($('fps').value === '60' ? 1.5 : 1);
   for (const sender of call.peerConnection?.getSenders() || []) {
     if (sender.track?.kind !== 'video') continue;
     const par = sender.getParameters();
     if (!par.encodings?.length) continue;
+    par.degradationPreference = 'maintain-framerate';
     par.encodings[0].maxBitrate = mbps * 1e6;
     par.encodings[0].maxFramerate = Number($('fps').value);
     await sender.setParameters(par).catch(() => {});
@@ -205,6 +228,7 @@ $('qualidade').onchange = $('fps').onchange = async () => {
 
 function publicar(kind, stream){
   streams[kind] = stream;
+  stream.getVideoTracks().forEach(t => t.contentHint = 'motion');
   mostrar(kind, stream);
   amigos.forEach((_, conn) => enviar(conn, kind));
   stream.getTracks().forEach(t => t.onended = () => parar(kind));
@@ -220,7 +244,18 @@ function parar(kind){
   atualizar();
 }
 
+function plateia(){
+  $('plateia').hidden = !(streams.screen || streams.cam);
+  $('total').textContent = amigos.size + ' assistindo';
+  $('nomes').replaceChildren(...[...amigos.keys()].map(c => {
+    const li = document.createElement('li');
+    li.textContent = String(c.metadata?.nome || 'Alguém').slice(0, 24);
+    return li;
+  }));
+}
+
 function atualizar(){
+  plateia();
   $('transmitir').textContent = streams.screen ? 'Parar' : 'Transmitir';
   $('webcam').textContent = streams.cam ? 'Desligar webcam' : 'Ligar webcam';
   document.body.classList.toggle('live', !!(streams.screen || streams.cam));
@@ -232,7 +267,7 @@ $('transmitir').onclick = async () => {
   try {
     let s = await navigator.mediaDevices.getDisplayMedia({
       video: {displaySurface: $('fonte').value, ...limites()},
-      audio: modo !== 'v',
+      audio: modo !== 'v' && {echoCancellation:false, noiseSuppression:false, autoGainControl:false},
       systemAudio: 'include'
     });
     if (modo !== 'v' && !s.getAudioTracks().length) {
@@ -249,7 +284,7 @@ $('transmitir').onclick = async () => {
 
 $('webcam').onclick = async () => {
   if (streams.cam) return parar('cam');
-  try { publicar('cam', await navigator.mediaDevices.getUserMedia({video:true, audio:false})); }
+  try { publicar('cam', await navigator.mediaDevices.getUserMedia({video:{width:{ideal:480}, frameRate:{max:24}}, audio:false})); }
   catch { aviso('Não consegui abrir a webcam. Verifique a permissão.'); }
 };
 

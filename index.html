@@ -90,6 +90,8 @@ input,button{padding:8px 14px;font-size:13px}
 #lista .on svg{stroke:#fff}
 #lista .fala svg{stroke:var(--r);animation:pulso 1s infinite}
 #abaChat.novo::after{content:" •"}
+#onda{position:absolute;left:5%;bottom:64px;width:90%;height:80px;pointer-events:none}
+#lista{max-height:180px;overflow:auto}
 </style>
 </head>
 <body>
@@ -134,6 +136,7 @@ input,button{padding:8px 14px;font-size:13px}
       <video id="cam" autoplay playsinline muted hidden></video>
       <button id="fecharCam" hidden>✕ Close webcam</button>
       <small id="info" hidden></small>
+      <canvas id="onda" width="600" height="80" hidden></canvas>
       <div id="barra">
         <div id="espec" class="linha" hidden>
           <button id="ouvir">Mute</button>
@@ -145,7 +148,7 @@ input,button{padding:8px 14px;font-size:13px}
     </div>
     <div id="controles" class="linha" hidden>
       <select id="fonte" aria-label="What to share"><option value="browser">Tab</option><option value="window">Window</option><option value="monitor">Screen</option></select>
-      <select id="modo" aria-label="Audio"><option value="av">With audio</option><option value="v">No audio</option><option value="a">Audio only</option></select>
+      <select id="modo" aria-label="Audio"><option value="av">Screen + audio</option><option value="a">Audio only</option></select>
       <select id="qualidade" aria-label="Quality"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option><option value="1440">1440p</option></select>
       <select id="fps" aria-label="Frames per second"><option value="15">15 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option></select>
       <button class="p" id="transmitir">Share</button>
@@ -182,7 +185,8 @@ function abrirSala(souHost){
   $('sala').hidden = false;
   $('host').hidden = $('controles').hidden = !souHost;
   document.body.classList.add('sala');
-  $('abas').hidden = $('lista').hidden = !souHost;
+  $('abas').hidden = !souHost;
+  $('lista').hidden = false;
   $('espec').hidden = souHost;
   aba('stream');
 }
@@ -196,7 +200,8 @@ function mostrar(kind, stream){
   if (kind === 'screen') {
     const temVideo = stream && stream.getVideoTracks().length;
     $('vazio').hidden = !!temVideo;
-    $('vazio').textContent = stream ? 'Sharing audio only' : 'Nothing is being shared';
+    $('vazio').textContent = stream ? (souAnfitriao ? 'You are presenting audio only' : 'The host is only presenting audio') : 'Nothing is being shared';
+    onda(stream && !temVideo ? stream : null);
   }
   if (stream) v.play().catch(e => {
     if (e.name !== 'NotAllowedError') return;
@@ -385,6 +390,7 @@ $('entrar').onclick = () => {
       if (m.t === 'ok') { abrirSala(false); aviso('You are in.'); }
       if (m.t === 'nao') aviso('The host declined. Reload to try again.');
       if (m.t === 'parou') mostrar(m.kind, null);
+      if (m.t === 'lista') desenhar(m.pessoas);
       if (m.t === 'chat') comentario(m.nome, m.texto);
       if (m.t === 'pares') { pares = m.ids; ligarVozes(); }
     });
@@ -453,15 +459,22 @@ function detectarFala(){
   audioCtx = new AudioContext();
   const an = audioCtx.createAnalyser(), dados = new Float32Array(an.fftSize);
   audioCtx.createMediaStreamSource(mic).connect(an);
+  audioCtx.resume();
+  let ultima = 0;
   medidor = setInterval(() => {
     an.getFloatTimeDomainData(dados);
-    const fala = Math.hypot(...dados) / Math.sqrt(dados.length) > 0.03;
+    if (Math.hypot(...dados) / Math.sqrt(dados.length) > 0.008) ultima = Date.now();
+    const fala = Date.now() - ultima < 700; // segura o indicador nas pausas
     if (fala !== eu.fala) informar(true, fala);
-  }, 200);
+  }, 100);
 }
 function lista(){
   if (!souAnfitriao) return;
-  const pessoas = [['You (host)', eu], ...[...amigos.keys()].map(c => [String(c.metadata?.nome || 'Someone').slice(0, 24), estados.get(c) || {}])];
+  const pessoas = [[$('nome').value.trim() + ' (host)', eu], ...[...amigos.keys()].map(c => [String(c.metadata?.nome || 'Someone').slice(0, 24), estados.get(c) || {}])];
+  amigos.forEach((_, c) => c.send({t:'lista', pessoas}));
+  desenhar(pessoas);
+}
+function desenhar(pessoas){
   $('lista').replaceChildren(...pessoas.map(([nome, e]) => {
     const li = document.createElement('li'), n = document.createElement('span'), t = document.createElement('small');
     li.className = e.fala ? 'on fala' : e.on ? 'on' : '';
@@ -482,6 +495,35 @@ setInterval(() => {
   $('info').hidden = souAnfitriao || v.hidden || !v.videoWidth;
   $('info').textContent = v.videoWidth + '×' + v.videoHeight + ', ' + fps + ' FPS';
 }, 1000);
+
+/* ---------- waveform do modo so audio ---------- */
+let ondaCtx, ondaId, quadro;
+function onda(stream){
+  const faixa = stream?.getAudioTracks()[0], c = $('onda');
+  if (faixa?.id === ondaId) return;
+  ondaId = faixa?.id;
+  cancelAnimationFrame(quadro);
+  ondaCtx?.close();
+  ondaCtx = null;
+  c.hidden = !faixa;
+  if (!faixa) return;
+  ondaCtx = new AudioContext();
+  const an = ondaCtx.createAnalyser(), g = c.getContext('2d');
+  an.fftSize = 256;
+  const dados = new Uint8Array(an.frequencyBinCount);
+  ondaCtx.createMediaStreamSource(new MediaStream([faixa])).connect(an);
+  (function pintar(){
+    an.getByteFrequencyData(dados);
+    g.clearRect(0, 0, c.width, c.height);
+    for (let i = 0; i < 60; i++) {
+      const h = Math.max(3, dados[i] / 255 * c.height);
+      g.fillStyle = i % 8 === 0 ? '#ff2b3d' : '#fff';
+      g.fillRect(i * 10 + 2, (c.height - h) / 2, 5, h);
+    }
+    quadro = requestAnimationFrame(pintar);
+  })();
+}
+document.addEventListener('pointerdown', () => ondaCtx?.resume());
 
 $('codigo').onclick = () => navigator.clipboard.writeText($('codigo').textContent).then(() => aviso('Code copied.'));
 function somDaTela(stream){
@@ -537,7 +579,7 @@ function receberVoz(call){
 $('mic').onclick = async () => {
   if (mic) { mic.getTracks().forEach(t => t.stop()); mic = null; }
   else {
-    try { mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); }
+    try { mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:false, autoGainControl:true}}); }
     catch { return aviso('Could not open the microphone. Check the permission.'); }
   }
   $('mic').textContent = mic ? 'Turn mic off' : 'Turn mic on';

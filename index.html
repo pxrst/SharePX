@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -53,6 +53,19 @@ option{background:#111}
 .seg button{flex:1;border:0;background:none;box-shadow:none;backdrop-filter:none;padding:8px 12px;font-size:13px;color:#aaa;white-space:nowrap}
 .seg button[aria-pressed=true]{background:#fff;color:#000}
 #fecharCam{position:absolute;right:18px;bottom:18px;padding:6px 14px;font-size:12px;background:#000b;z-index:2}
+h1{display:flex;align-items:center;gap:10px}
+h1::after{display:none}
+h1 em{font-style:normal;font-size:.55em;letter-spacing:0;background:#fff;color:#000;border-radius:8px;padding:2px 8px;margin-left:-6px}
+body.live #ponto{animation:pisca 1.2s infinite}
+@keyframes pisca{50%{opacity:.25}}
+#chat{display:grid;gap:8px}
+#msgs{max-height:160px;overflow:auto;list-style:none;padding:0;overflow-wrap:anywhere}
+#msgs b{color:var(--r);margin-right:6px}
+#volume{flex:1;accent-color:#fff;padding:0;box-shadow:none}
+#som{width:100%}
+.seg{flex:1 1 100%;flex-wrap:wrap;border-radius:22px;min-width:0}
+.seg button{flex:1 1 auto;min-width:0}
+#palco:fullscreen{aspect-ratio:auto;width:100%;height:100%;border:0;border-radius:0}
 </style>
 </head>
 <body>
@@ -70,61 +83,75 @@ option{background:#111}
 </svg>
 <aside id="plateia" hidden><b id="total"></b><ul id="nomes"></ul></aside>
 <main>
-<h1>SharePX</h1>
+<h1 aria-label="SharePX"><svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><rect x="2" y="7" width="44" height="34" rx="11" fill="#ffffff14" stroke="#fff" stroke-width="2.5"/><path d="M19 16l14 8-14 8z" fill="#fff"/><circle id="ponto" cx="42" cy="9" r="6" fill="#ff2b3d"/></svg>Share<em>PX</em></h1>
 
 <section id="inicio">
-  <button class="p" id="irCriar">Criar apresentação</button>
-  <button id="irEntrar">Entrar em uma apresentação</button>
+  <button class="p" id="irCriar">Start presenting</button>
+  <button id="irEntrar">Join a presentation</button>
 </section>
 
 <section id="form" hidden>
-  <input id="nome" placeholder="Seu nome" maxlength="24" aria-label="Seu nome">
-  <input id="entrada" placeholder="Código da sala" maxlength="6" aria-label="Código da sala">
-  <button class="p" id="criar">Criar sala</button>
-  <button class="p" id="entrar">Entrar</button>
-  <button id="voltar">Voltar</button>
+  <input id="nome" placeholder="Your name" maxlength="24" aria-label="Your name">
+  <input id="entrada" placeholder="Room code" maxlength="6" aria-label="Room code">
+  <button class="p" id="criar">Create room</button>
+  <button class="p" id="entrar">Join</button>
+  <button id="voltar">Back</button>
 </section>
 
 <section id="sala" hidden>
   <div id="host" class="linha" hidden>
-    Código <button id="codigo" title="Copiar"></button>
+    Code <button id="codigo" title="Copy"></button>
   </div>
   <div id="pedidos" style="display:grid;gap:8px"></div>
   <div id="palco">
-    <span id="vazio">Nada sendo transmitido</span>
-    <video id="tela" autoplay playsinline hidden></video>
+    <span id="vazio">Nothing is being shared</span>
+    <video id="tela" autoplay playsinline muted hidden></video>
+    <audio id="audio" autoplay></audio>
     <video id="cam" autoplay playsinline muted hidden></video>
-    <button id="fecharCam" hidden>✕ Fechar webcam</button>
+    <button id="fecharCam" hidden>✕ Close webcam</button>
+  </div>
+  <div id="espec" class="linha" hidden>
+    <button id="ouvir">Mute</button>
+    <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+    <button id="mic">Turn mic on</button>
+    <small id="estado">No presentation audio</small>
+  </div>
+  <div id="chat">
+    <ul id="msgs" aria-live="polite"></ul>
+    <div class="linha">
+      <input id="texto" maxlength="300" placeholder="Write a comment" aria-label="Comment">
+      <button id="enviarMsg">Send</button>
+    </div>
   </div>
   <div id="controles" class="linha" hidden>
-    <select id="fonte" aria-label="O que mostrar">
-      <option value="browser">Aba do navegador</option>
-      <option value="window">Janela</option>
-      <option value="monitor">Tela inteira</option>
+    <select id="fonte" aria-label="What to share">
+      <option value="browser">Browser tab</option>
+      <option value="window">Window</option>
+      <option value="monitor">Entire screen</option>
     </select>
-    <select id="modo" aria-label="Áudio">
-      <option value="av">Com áudio</option>
-      <option value="v">Sem áudio</option>
-      <option value="a">Só o áudio</option>
+    <select id="modo" aria-label="Audio">
+      <option value="av">With audio</option>
+      <option value="v">No audio</option>
+      <option value="a">Audio only</option>
     </select>
-    <select id="qualidade" aria-label="Qualidade">
+    <select id="qualidade" aria-label="Quality">
       <option value="480">480p</option>
       <option value="720" selected>720p</option>
       <option value="1080">1080p</option>
       <option value="1440">1440p</option>
     </select>
-    <select id="fps" aria-label="Quadros por segundo">
+    <select id="fps" aria-label="Frames per second">
       <option value="15">15 FPS</option>
       <option value="30" selected>30 FPS</option>
       <option value="60">60 FPS</option>
     </select>
-    <button class="p" id="transmitir">Transmitir</button>
-    <button id="webcam">Ligar webcam</button>
+    <button class="p" id="transmitir">Share</button>
+    <button id="webcam">Turn webcam on</button>
   </div>
   <div class="linha">
-    <button id="som" hidden>Ativar som</button>
-    <button id="cheia">Ampliar</button>
-    <button id="sair">Sair</button>
+    <button id="som" hidden>Enable sound</button>
+    <button id="cheia">Fullscreen</button>
+    <button id="sair">Leave</button>
   </div>
 </section>
 <p id="aviso" role="status"></p>
@@ -135,10 +162,14 @@ option{background:#111}
 const $ = id => document.getElementById(id);
 const aviso = t => $('aviso').textContent = t;
 const streams = {};            // host: {screen, cam}
+let souAnfitriao = false, conexao, mic, pares = [];
+const vozes = new Map(), ouvindo = new Map();
 const amigos = new Map();      // host: conexão -> chamadas
 let peer;
 
 function abrirSala(souHost){
+  souAnfitriao = souHost;
+  $('espec').hidden = souHost;
   $('inicio').hidden = $('form').hidden = true;
   $('sala').hidden = false;
   $('host').hidden = $('controles').hidden = !souHost;
@@ -148,27 +179,28 @@ function abrirSala(souHost){
 function mostrar(kind, stream){
   const v = $(kind === 'cam' ? 'cam' : 'tela');
   if (v.srcObject !== stream) v.srcObject = stream;
+  if (kind === 'screen' && !souAnfitriao) somDaTela(stream);
   v.hidden = !stream;
   if (kind === 'cam') $('fecharCam').hidden = !stream;
   if (kind === 'screen') {
     const temVideo = stream && stream.getVideoTracks().length;
     $('vazio').hidden = !!temVideo;
-    $('vazio').textContent = stream ? 'Transmitindo só o áudio' : 'Nada sendo transmitido';
+    $('vazio').textContent = stream ? 'Sharing audio only' : 'Nothing is being shared';
   }
   if (stream) v.play().catch(e => {
     if (e.name !== 'NotAllowedError') return;
-    v.muted = true; v.play(); $('som').hidden = false;
+    v.muted = true; v.play();
   });
 }
 
 function nomeValido(){
   const n = $('nome').value.trim();
-  if (!n) { aviso('Digite seu nome primeiro.'); $('nome').focus(); }
+  if (!n) { aviso('Enter your name first.'); $('nome').focus(); }
   return n;
 }
 
 function erroDeRede(e){
-  aviso(e.type === 'peer-unavailable' ? 'Sala não encontrada. Confira o código e recarregue.' : 'Erro de conexão (' + e.type + '). Recarregue a página.');
+  aviso(e.type === 'peer-unavailable' ? 'Room not found. Check the code and reload.' : 'Connection error (' + e.type + '). Reload the page.');
 }
 
 /* ---------- anfitrião ---------- */
@@ -177,31 +209,34 @@ $('criar').onclick = () => {
   const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const cod = [...crypto.getRandomValues(new Uint8Array(6))].map(n => letras[n % 32]).join('');
   peer = new Peer('tela-' + cod);
-  aviso('Criando sala…');
+  aviso('Creating room…');
   peer.on('error', erroDeRede);
-  peer.on('open', () => { abrirSala(true); $('codigo').textContent = cod; $('tela').muted = true; aviso('Mande o código para seu amigo.'); });
+  peer.on('open', () => { abrirSala(true); $('codigo').textContent = cod; $('tela').muted = true; aviso('Send the code to your friend.'); });
   peer.on('call', c => c.close());
   peer.on('connection', conn => conn.on('open', () => pedir(conn)));
 };
 
 function pedir(conn){
-  const nome = String(conn.metadata?.nome || 'Alguém').slice(0, 24);
+  const nome = String(conn.metadata?.nome || 'Someone').slice(0, 24);
   const box = document.createElement('div');
   box.className = 'linha';
   const texto = document.createElement('span');
-  texto.textContent = nome + ' quer entrar';
+  texto.textContent = nome + ' wants to join';
   const sim = document.createElement('button'), nao = document.createElement('button');
-  sim.textContent = 'Permitir'; sim.className = 'p';
-  nao.textContent = 'Recusar';
+  sim.textContent = 'Allow'; sim.className = 'p';
+  nao.textContent = 'Deny';
   sim.onclick = () => {
     box.remove();
     amigos.set(conn, {});
     conn.send({t:'ok'});
     plateia();
     Object.keys(streams).forEach(k => enviar(conn, k));
-    aviso(nome + ' entrou.');
+    aviso(nome + ' joined.');
   };
   nao.onclick = () => { box.remove(); conn.send({t:'nao'}); setTimeout(() => conn.close(), 500); };
+  conn.on('data', m => {
+    if (m?.t === 'chat' && amigos.has(conn)) difundir(nome, String(m.texto).slice(0, 300));
+  });
   box.append(texto, sim, nao);
   $('pedidos').append(box);
   conn.on('close', () => { box.remove(); Object.values(amigos.get(conn) || {}).forEach(c => c.close()); amigos.delete(conn); plateia(); });
@@ -242,7 +277,7 @@ $('qualidade').onchange = $('fps').onchange = async () => {
   try {
     await track.applyConstraints(limites());
     amigos.forEach(calls => calls.screen && ajustar(calls.screen, 'screen'));
-  } catch { aviso('Pare e transmita de novo para aplicar a mudança.'); }
+  } catch { aviso('Stop and share again to apply the change.'); }
 };
 
 function publicar(kind, stream){
@@ -264,19 +299,20 @@ function parar(kind){
 }
 
 function plateia(){
+  amigos.forEach((_, c) => c.send({t:'pares', ids:[...amigos.keys()].filter(o => o !== c).map(o => o.peer)}));
   $('plateia').hidden = !(streams.screen || streams.cam);
-  $('total').textContent = amigos.size + ' assistindo';
+  $('total').textContent = amigos.size + ' watching';
   $('nomes').replaceChildren(...[...amigos.keys()].map(c => {
     const li = document.createElement('li');
-    li.textContent = String(c.metadata?.nome || 'Alguém').slice(0, 24);
+    li.textContent = String(c.metadata?.nome || 'Someone').slice(0, 24);
     return li;
   }));
 }
 
 function atualizar(){
   plateia();
-  $('transmitir').textContent = streams.screen ? 'Parar' : 'Transmitir';
-  $('webcam').textContent = streams.cam ? 'Desligar webcam' : 'Ligar webcam';
+  $('transmitir').textContent = streams.screen ? 'Stop sharing' : 'Share';
+  $('webcam').textContent = streams.cam ? 'Turn webcam off' : 'Turn webcam on';
   document.body.classList.toggle('live', !!(streams.screen || streams.cam));
 }
 
@@ -290,7 +326,7 @@ $('transmitir').onclick = async () => {
       systemAudio: 'include'
     });
     if (modo !== 'v' && !s.getAudioTracks().length) {
-      aviso('Sem áudio: marque "compartilhar áudio" na janela do navegador (aba funciona melhor).');
+      aviso('No audio: tick "share audio" in the browser window (a tab works best).');
       if (modo === 'a') return s.getTracks().forEach(t => t.stop());
     } else aviso('');
     if (modo === 'a') {
@@ -298,38 +334,43 @@ $('transmitir').onclick = async () => {
       s = new MediaStream(s.getAudioTracks());
     }
     publicar('screen', s);
-  } catch { aviso('Compartilhamento cancelado ou não suportado neste navegador.'); }
+  } catch { aviso('Sharing was canceled or is not supported in this browser.'); }
 };
 
 $('webcam').onclick = async () => {
   if (streams.cam) return parar('cam');
   try { publicar('cam', await navigator.mediaDevices.getUserMedia({video:{width:{ideal:480}, frameRate:{max:24}}, audio:false})); }
-  catch { aviso('Não consegui abrir a webcam. Verifique a permissão.'); }
+  catch { aviso('Could not open the webcam. Check the permission.'); }
 };
 
 /* ---------- convidado ---------- */
 $('entrar').onclick = () => {
   const nome = nomeValido(), cod = $('entrada').value.trim().toUpperCase();
   if (!nome) return;
-  if (cod.length !== 6) return aviso('O código tem 6 caracteres.');
+  if (cod.length !== 6) return aviso('The code has 6 characters.');
   const hostId = 'tela-' + cod;
   peer = new Peer();
-  aviso('Conectando…');
+  aviso('Connecting…');
   peer.on('error', erroDeRede);
   peer.on('call', call => {
-    if (call.peer !== hostId) return call.close();
+    if (call.peer !== hostId) {
+      if (call.metadata?.kind === 'voz' && pares.includes(call.peer)) return receberVoz(call);
+      return call.close();
+    }
     call.answer();
     call.on('stream', s => mostrar(call.metadata.kind, s));
   });
   peer.on('open', () => {
-    const conn = peer.connect(hostId, {metadata:{nome}});
-    conn.on('open', () => aviso('Esperando o anfitrião permitir…'));
+    const conn = conexao = peer.connect(hostId, {metadata:{nome}});
+    conn.on('open', () => aviso('Waiting for the host to let you in…'));
     conn.on('data', m => {
-      if (m.t === 'ok') { abrirSala(false); aviso('Você entrou.'); }
-      if (m.t === 'nao') aviso('O anfitrião recusou. Recarregue para tentar de novo.');
+      if (m.t === 'ok') { abrirSala(false); aviso('You are in.'); }
+      if (m.t === 'nao') aviso('The host declined. Reload to try again.');
       if (m.t === 'parou') mostrar(m.kind, null);
+      if (m.t === 'chat') comentario(m.nome, m.texto);
+      if (m.t === 'pares') { pares = m.ids; ligarVozes(); }
     });
-    conn.on('close', () => { mostrar('screen', null); mostrar('cam', null); aviso('Conexão encerrada.'); });
+    conn.on('close', () => { mostrar('screen', null); mostrar('cam', null); aviso('Connection closed.'); });
   });
 };
 
@@ -368,8 +409,66 @@ document.querySelectorAll('select').forEach(sel => {
   marcar();
 });
 
-$('codigo').onclick = () => navigator.clipboard.writeText($('codigo').textContent).then(() => aviso('Código copiado.'));
-$('som').onclick = () => { $('tela').muted = false; $('tela').play(); $('som').hidden = true; };
+$('codigo').onclick = () => navigator.clipboard.writeText($('codigo').textContent).then(() => aviso('Code copied.'));
+function somDaTela(stream){
+  const a = $('audio'), faixas = stream ? stream.getAudioTracks() : [];
+  $('estado').textContent = faixas.length ? 'Receiving audio' : 'The host is not sending audio';
+  if (!faixas.length) { a.srcObject = null; return; }
+  if (a.srcObject?.getAudioTracks()[0]?.id !== faixas[0].id) a.srcObject = new MediaStream(faixas);
+  a.play().catch(e => { if (e.name === 'NotAllowedError') $('som').hidden = false; });
+}
+$('som').onclick = () => { $('audio').play(); ouvindo.forEach(a => a.play()); $('som').hidden = true; };
+$('ouvir').onclick = () => {
+  const mudo = $('audio').muted = !$('audio').muted;
+  $('ouvir').textContent = mudo ? 'Unmute' : 'Mute';
+};
+$('volume').oninput = () => $('audio').volume = Number($('volume').value);
+
+/* ---------- comentários ---------- */
+function comentario(nome, texto){
+  const li = document.createElement('li'), b = document.createElement('b');
+  b.textContent = nome;
+  li.append(b, texto);
+  $('msgs').append(li);
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+}
+function difundir(nome, texto){
+  comentario(nome, texto);
+  amigos.forEach((_, c) => c.send({t:'chat', nome, texto}));
+}
+$('enviarMsg').onclick = () => {
+  const texto = $('texto').value.trim();
+  if (!texto) return;
+  if (souAnfitriao) difundir($('nome').value.trim(), texto);
+  else conexao.send({t:'chat', texto});
+  $('texto').value = '';
+};
+$('texto').onkeydown = e => { if (e.key === 'Enter') $('enviarMsg').click(); };
+
+/* ---------- voz entre espectadores ---------- */
+function ligarVozes(){
+  vozes.forEach((c, id) => { if (!mic || !pares.includes(id)) { c.close(); vozes.delete(id); } });
+  if (mic) pares.forEach(id => { if (!vozes.has(id)) vozes.set(id, peer.call(id, mic, {metadata:{kind:'voz'}})); });
+}
+function receberVoz(call){
+  call.answer();
+  call.on('stream', s => {
+    const a = ouvindo.get(call.peer) || new Audio();
+    ouvindo.set(call.peer, a);
+    if (a.srcObject !== s) a.srcObject = s;
+    a.play().catch(e => { if (e.name === 'NotAllowedError') $('som').hidden = false; });
+  });
+}
+$('mic').onclick = async () => {
+  if (mic) { mic.getTracks().forEach(t => t.stop()); mic = null; }
+  else {
+    try { mic = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}); }
+    catch { return aviso('Could not open the microphone. Check the permission.'); }
+  }
+  $('mic').textContent = mic ? 'Turn mic off' : 'Turn mic on';
+  ligarVozes();
+};
+
 $('cheia').onclick = () => $('palco').requestFullscreen?.();
 $('sair').onclick = () => location.reload();
 </script>
